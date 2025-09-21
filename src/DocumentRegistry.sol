@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.23;
 
 /**
  * @title DocumentRegistry
@@ -121,8 +121,8 @@ contract DocumentRegistry {
     //////////////////////////////////////////////////////////////*/
     address private admin;
     string private institutionName;
-    uint8 private constant i_CategoryLength = 50;
-    uint8 private constant i_InstitutionNameLength = 100;
+    uint8 private constant CATEGORY_LENGTH = 50;
+    uint8 private constant INSTITUTION_NAME_LENGTH = 100;
 
     mapping(address => User) private users;
     mapping(bytes32 => Document) private documents;
@@ -144,34 +144,34 @@ contract DocumentRegistry {
     }
 
     modifier onlyActiveUser() {
-        if (users[msg.sender].isActive != true) {
+        if (!users[msg.sender].isActive) {
             revert DocumentRegistry__UserNotActive();
         }
         _;
     }
 
-    modifier hasRole(UserRole _role) {
-        if (users[msg.sender].isActive != true) {
+    modifier hasRole(UserRole userRole) {
+        if (!users[msg.sender].isActive) {
             revert DocumentRegistry__UserNotActive();
         }
-        if (users[msg.sender].role < _role) {
+        if (users[msg.sender].role < userRole) {
             revert DocumentRegistry__InsufficientRole();
         }
         _;
     }
 
-    modifier documentExists(bytes32 _hash) {
-        if (documents[_hash].owner == address(0)) {
+    modifier documentExists(bytes32 docHash) {
+        if (documents[docHash].owner == address(0)) {
             revert DocumentRegistry__DocumentNotFound();
         }
         _;
     }
 
-    modifier validHash(bytes32 _hash) {
-        if (_hash == bytes32(0)) {
+    modifier validHash(bytes32 docHash) {
+        if (docHash == bytes32(0)) {
             revert DocumentRegistry__InvalidHash();
         }
-        if (documents[_hash].owner != address(0)) {
+        if (documents[docHash].owner != address(0)) {
             revert DocumentRegistry__DocumentAlreadyExists();
         }
         _;
@@ -184,7 +184,7 @@ contract DocumentRegistry {
     constructor(string memory _institutionName) {
         if (
             bytes(_institutionName).length == 0 ||
-            bytes(_institutionName).length > i_InstitutionNameLength
+            bytes(_institutionName).length > INSTITUTION_NAME_LENGTH
         ) {
             revert DocumentRegistry__NameRequired();
         }
@@ -213,20 +213,20 @@ contract DocumentRegistry {
 
     /**
      * @dev Validation for Document status transition
-     * @param _from Current status
-     * @param _to Desired new status
+     * @param from Current status
+     * @param to Desired new status
      * @return bool True if transition is valid, else false
      */
     function isValidStatusTransition(
-        DocumentStatus _from,
-        DocumentStatus _to
+        DocumentStatus from,
+        DocumentStatus to
     ) internal pure returns (bool) {
-        if (_from == _to) {
+        if (from == to) {
             return false;
         }
         return
-            _from == DocumentStatus.PENDING &&
-            (_to == DocumentStatus.VERIFIED || _to == DocumentStatus.REJECTED);
+            from == DocumentStatus.PENDING &&
+            (to == DocumentStatus.VERIFIED || to == DocumentStatus.REJECTED);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -239,22 +239,22 @@ contract DocumentRegistry {
      * UserRole _role Role to assign to the user
      * Only admin can register new users
      */
-    function registerUser(address _user, UserRole _role) external onlyAdmin {
-        if (_user == address(0)) {
+    function registerUser(address user, UserRole Role) external onlyAdmin {
+        if (user == address(0)) {
             revert DocumentRegistry__InvalidUser();
         }
-        if (users[_user].isActive) {
+        if (users[user].isActive) {
             revert DocumentRegistry__UserAlreadyExists();
         }
 
-        users[_user] = User({
-            role: _role,
+        users[user] = User({
+            role: Role,
             isActive: true,
             registeredAt: block.timestamp
         });
 
         totalUsers++;
-        emit UserRoleUpdated(_user, _role, msg.sender);
+        emit UserRoleUpdated(user, Role, msg.sender);
     }
 
     /**
@@ -263,16 +263,16 @@ contract DocumentRegistry {
      * UserRole _role New role to assign
      * Only admin can update user roles
      */
-    function updateUserRole(address _user, UserRole _role) external onlyAdmin {
-        if (users[_user].isActive != true) {
+    function updateUserRole(address user, UserRole Role) external onlyAdmin {
+        if (!users[user].isActive) {
             revert DocumentRegistry__InActiveUser();
         }
-        if (_user != admin && _role == UserRole.ADMIN) {
+        if (user != admin && Role == UserRole.ADMIN) {
             revert DocumentRegistry__CannotAssignAdminRole();
         }
 
-        users[_user].role = _role;
-        emit UserRoleUpdated(_user, _role, msg.sender);
+        users[user].role = Role;
+        emit UserRoleUpdated(user, Role, msg.sender);
     }
 
     /**
@@ -280,16 +280,16 @@ contract DocumentRegistry {
      * address _user Address of the user to deactivate
      * Only admin can deactivate users
      */
-    function deactivateUser(address _user) external onlyAdmin {
-        if (_user == admin) {
+    function deactivateUser(address user) external onlyAdmin {
+        if (user == admin) {
             revert DocumentRegistry__CannotDeactivateAdmin();
         }
-        if (!users[_user].isActive) {
+        if (!users[user].isActive) {
             revert DocumentRegistry__UserAlreadyInactive();
         }
 
-        users[_user].isActive = false;
-        emit UserDeactivated(_user, msg.sender, block.timestamp);
+        users[user].isActive = false;
+        emit UserDeactivated(user, msg.sender, block.timestamp);
     }
 
     /**
@@ -301,33 +301,33 @@ contract DocumentRegistry {
      * Only active users can register documents
      */
     function registerDocument(
-        bytes32 _hash,
-        string calldata _category,
-        string calldata _filename,
-        bool _isPublic
-    ) external onlyActiveUser validHash(_hash) {
-        if (!supportedCategories[_category]) {
+        bytes32 docHash,
+        string calldata Category,
+        string calldata Filename,
+        bool isPublic
+    ) external onlyActiveUser validHash(docHash) {
+        if (!supportedCategories[Category]) {
             revert DocumentRegistry__CategoryNotFound();
         }
-        if (bytes(_filename).length == 0 || bytes(_filename).length > 255) {
+        if (bytes(Filename).length == 0 || bytes(Filename).length > 255) {
             revert DocumentRegistry__InvalidFilename();
         }
 
-        documents[_hash] = Document({
-            hash: _hash,
+        documents[docHash] = Document({
+            hash: docHash,
             owner: msg.sender,
-            category: _category,
-            filename: _filename,
+            category: Category,
+            filename: Filename,
             status: DocumentStatus.PENDING,
             registeredAt: block.timestamp,
             updatedAt: block.timestamp,
-            isPublic: _isPublic
+            isPublic: isPublic
         });
 
-        userDocuments[msg.sender].push(_hash);
+        userDocuments[msg.sender].push(docHash);
         totalDocuments++;
 
-        emit DocumentRegistered(_hash, msg.sender, _category, block.timestamp);
+        emit DocumentRegistered(docHash, msg.sender, Category, block.timestamp);
     }
 
     /**
@@ -343,21 +343,21 @@ contract DocumentRegistry {
      * Allows tracking of document verification process
      */
     function updateDocumentStatus(
-        bytes32 _hash,
-        DocumentStatus _status
-    ) external hasRole(UserRole.STAFF) documentExists(_hash) {
-        DocumentStatus oldStatus = documents[_hash].status;
+        bytes32 docHash,
+        DocumentStatus Status
+    ) external hasRole(UserRole.STAFF) documentExists(docHash) {
+        DocumentStatus oldStatus = documents[docHash].status;
 
-        if (_status == oldStatus) {
+        if (Status == oldStatus) {
             revert DocumentRegistry__StatusUnchanged();
         }
-        if (!isValidStatusTransition(oldStatus, _status)) {
+        if (!isValidStatusTransition(oldStatus, Status)) {
             revert DocumentRegistry__TransitionFailed();
         }
-        documents[_hash].status = _status;
-        documents[_hash].updatedAt = block.timestamp;
+        documents[docHash].status = Status;
+        documents[docHash].updatedAt = block.timestamp;
 
-        emit DocumentStatusUpdated(_hash, oldStatus, _status, msg.sender);
+        emit DocumentStatusUpdated(docHash, oldStatus, Status, msg.sender);
     }
 
     /**
@@ -366,18 +366,18 @@ contract DocumentRegistry {
      * Only admin can add new categories
      * Category must be non-empty
      */
-    function addCategory(string calldata _category) external onlyAdmin {
+    function addCategory(string calldata Category) external onlyAdmin {
         if (
-            bytes(_category).length == 0 ||
-            bytes(_category).length > i_CategoryLength
+            bytes(Category).length == 0 ||
+            bytes(Category).length > CATEGORY_LENGTH
         ) {
             revert DocumentRegistry__InvalidDocumentCategory();
         }
-        if (supportedCategories[_category]) {
+        if (supportedCategories[Category]) {
             revert DocumentRegistry__CategoryAlreadyExists();
         }
-        supportedCategories[_category] = true;
-        emit CategoryAdded(_category, msg.sender, block.timestamp);
+        supportedCategories[Category] = true;
+        emit CategoryAdded(Category, msg.sender, block.timestamp);
     }
 
     /**
@@ -386,13 +386,13 @@ contract DocumentRegistry {
      * Only admin can remove categories
      * Note: Existing documents in this category remain unaffected
      */
-    function removeCategory(string calldata _category) external onlyAdmin {
-        if (!supportedCategories[_category]) {
+    function removeCategory(string calldata Category) external onlyAdmin {
+        if (!supportedCategories[Category]) {
             revert DocumentRegistry__CategoryNotFound();
         }
-        supportedCategories[_category] = false;
+        supportedCategories[Category] = false;
 
-        emit CategoryRemoved(_category, msg.sender, block.timestamp);
+        emit CategoryRemoved(Category, msg.sender, block.timestamp);
     }
 
     /**
@@ -403,24 +403,24 @@ contract DocumentRegistry {
      * Emits UserRoleUpdated event
      * Reverts if new admin is invalid or not active
      */
-    function transferAdmin(address _newAdmin) external onlyAdmin {
-        if (_newAdmin == address(0)) {
+    function transferAdmin(address newAdmin) external onlyAdmin {
+        if (newAdmin == address(0)) {
             revert DocumentRegistry__InvalidUser();
         }
-        if (_newAdmin == admin) {
+        if (newAdmin == admin) {
             revert DocumentRegistry__AdminAlreadyExists();
         }
-        if (users[_newAdmin].isActive != true) {
+        if (!users[newAdmin].isActive) {
             revert DocumentRegistry__InActiveUser();
         }
 
         address oldAdmin = admin;
         users[oldAdmin].role = UserRole.STAFF; // Downgrade current admin
-        users[_newAdmin].role = UserRole.ADMIN;
-        admin = _newAdmin;
+        users[newAdmin].role = UserRole.ADMIN;
+        admin = newAdmin;
 
-        emit AdminTransferred(_newAdmin, UserRole.ADMIN, msg.sender);
-        emit UserRoleUpdated(_newAdmin, UserRole.ADMIN, msg.sender);
+        emit AdminTransferred(newAdmin, UserRole.ADMIN, msg.sender);
+        emit UserRoleUpdated(newAdmin, UserRole.ADMIN, msg.sender);
     }
 
     // /**
@@ -453,11 +453,11 @@ contract DocumentRegistry {
      * Allows secure verification of document authenticity
      */
     function verifyDocument(
-        bytes32 _hash
+        bytes32 docHash
     )
         external
         view
-        documentExists(_hash)
+        documentExists(docHash)
         returns (
             address owner,
             string memory category,
@@ -467,7 +467,7 @@ contract DocumentRegistry {
             bool isVerified
         )
     {
-        Document memory doc = documents[_hash];
+        Document memory doc = documents[docHash];
 
         // Check authorization
         if (!doc.isPublic) {
@@ -499,14 +499,14 @@ contract DocumentRegistry {
      * Allows anyone to verify public documents without exposing sensitive details
      */
     function publicVerify(
-        bytes32 _hash
+        bytes32 docHash
     )
         external
         view
-        documentExists(_hash)
+        documentExists(docHash)
         returns (bool isVerified, string memory category)
     {
-        Document memory doc = documents[_hash];
+        Document memory doc = documents[docHash];
         if (!doc.isPublic) {
             revert DocumentRegistry__DocumentNotPublic();
         }
@@ -527,13 +527,13 @@ contract DocumentRegistry {
      * Admins can view documents of any user
      */
     function getUserDocuments(
-        address _user
+        address user
     ) external view returns (bytes32[] memory) {
-        if (_user != msg.sender && users[msg.sender].role != UserRole.ADMIN) {
+        if (user != msg.sender && users[msg.sender].role != UserRole.ADMIN) {
             revert DocumentRegistry__NotAuthorized();
         }
 
-        return userDocuments[_user];
+        return userDocuments[user];
     }
 
     /**
@@ -546,13 +546,13 @@ contract DocumentRegistry {
      * Admins can view info of any user
      */
     function getUserInfo(
-        address _user
+        address newUser
     )
         external
         view
         returns (UserRole role, bool isActive, uint256 registeredAt)
     {
-        User memory user = users[_user];
+        User memory user = users[newUser];
         return (user.role, user.isActive, user.registeredAt);
     }
 
@@ -563,9 +563,9 @@ contract DocumentRegistry {
      * Allows users to verify if a document category is valid before registration
      */
     function isCategorySupported(
-        string calldata _category
+        string calldata Category
     ) external view returns (bool) {
-        return supportedCategories[_category];
+        return supportedCategories[Category];
     }
 
     /**
@@ -574,7 +574,7 @@ contract DocumentRegistry {
     function getStats()
         external
         view
-        returns (uint256 _documents, uint256 _users)
+        returns (uint256 newDocuments, uint256 newUsers)
     {
         return (totalDocuments, totalUsers);
     }
@@ -588,9 +588,9 @@ contract DocumentRegistry {
     }
 
     function getDocument(
-        bytes32 _hash
-    ) external view documentExists(_hash) returns (Document memory) {
-        return documents[_hash];
+        bytes32 docHash
+    ) external view documentExists(docHash) returns (Document memory) {
+        return documents[docHash];
     }
 
     function getTotalDocuments() external view returns (uint256) {

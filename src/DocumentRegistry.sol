@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.23;
 
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
 /**
  * @title DocumentRegistry
  * @dev Document verification system for educational institutions
  * @notice Focuses on core functionality: document registration, verification, and basic access control
  */
 
-contract DocumentRegistry {
+contract DocumentRegistry is ReentrancyGuard {
     /*//////////////////////////////////////////////////////////////
                                  ERRORS
     //////////////////////////////////////////////////////////////*/
